@@ -251,8 +251,10 @@ export function drawRaceHUD(ctx, track, state, hitRegions, hoverId) {
   ctx.fillText(bestText, 144, 100);
   ctx.restore();
 
-  // 2. TOP-CENTER: Glowing Item Slot
-  drawItemSlotHUD(ctx, player, t);
+  // 2. TOP-CENTER: Glowing Item Slot (hidden during starting-grid countdown so countdown pill sits cleanly at top!)
+  if (state.mode !== 'countdown') {
+    drawItemSlotHUD(ctx, player, t);
+  }
 
   // 3. TOP-RIGHT: Track Minimap with all 8 racers + Audio/Pause pills
   drawMinimapHUD(ctx, track, state);
@@ -261,20 +263,24 @@ export function drawRaceHUD(ctx, track, state, hitRegions, hoverId) {
   // 4. BOTTOM-RIGHT: Speedometer & 3-Tier Drift Charge Bar
   drawSpeedAndDriftHUD(ctx, player, t);
 
-  // 5. BOTTOM-LEFT: Compact Controls Bar
+  // 5. BOTTOM-LEFT: Compact Controls Bar + On-Screen Touch Controls
   ctx.save();
   ctx.fillStyle = 'rgba(11, 15, 28, 0.72)';
   ctx.beginPath();
-  ctx.roundRect(22, CANVAS_H - 42, 478, 28, 10);
+  ctx.roundRect(22, CANVAS_H - 40, 478, 26, 9);
   ctx.fill();
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 12px "Segoe UI", sans-serif';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.fillText('WASD/Arrows: Drive  •  Shift/Space: Drift  •  E: Item  •  R: Reset  •  P: Pause', 34, CANVAS_H - 28);
+  ctx.fillText('WASD/Arrows: Drive  •  Shift/Space: Drift  •  E: Item  •  R: Reset  •  P: Pause', 34, CANVAS_H - 27);
   ctx.restore();
 
-  // 6. Active Status Badges (Shield / Star / Shrunk) above bottom-left
+  if (state.mode === 'racing') {
+    drawTouchControls(ctx, state, hitRegions, hoverId);
+  }
+
+  // 6. Active Status Badges (Shield / Star / Shrunk) above touch controls
   drawStatusPills(ctx, player);
 
   // 7. Rear Threat Warning Indicator
@@ -592,8 +598,48 @@ function drawSpeedAndDriftHUD(ctx, player, animTime) {
   ctx.restore();
 }
 
+function drawTouchControls(ctx, state, hitRegions, hoverId) {
+  const touch = state.touchInput || {};
+  const y = CANVAS_H - 96;
+  const btns = [
+    { id: 'touch_left', x: 22, y, w: 62, h: 46, label: '◀', active: touch.left, accent: '#38bdf8' },
+    { id: 'touch_right', x: 94, y, w: 62, h: 46, label: '▶', active: touch.right, accent: '#38bdf8' },
+    { id: 'touch_drift', x: CANVAS_W - 442, y, w: 74, h: 46, label: 'DRIFT', active: touch.drift, accent: '#fb923c' },
+    {
+      id: 'touch_item',
+      x: CANVAS_W - 358,
+      y,
+      w: 74,
+      h: 46,
+      label: 'ITEM',
+      active: Boolean(state.player && state.player.item),
+      accent: '#facc15',
+    },
+  ];
+
+  ctx.save();
+  for (const b of btns) {
+    hitRegions.push({ id: b.id, x: b.x, y: b.y, w: b.w, h: b.h });
+    const hot = b.active || hoverId === b.id;
+    ctx.fillStyle = hot ? 'rgba(30, 41, 59, 0.82)' : 'rgba(11, 15, 28, 0.56)';
+    ctx.beginPath();
+    ctx.roundRect(b.x, b.y, b.w, b.h, 12);
+    ctx.fill();
+    ctx.strokeStyle = hot ? b.accent : 'rgba(148, 163, 184, 0.42)';
+    ctx.lineWidth = hot ? 2.4 : 1.6;
+    ctx.stroke();
+
+    ctx.fillStyle = hot ? '#ffffff' : 'rgba(226, 232, 240, 0.88)';
+    ctx.font = b.label.length === 1 ? '900 20px "Segoe UI", sans-serif' : '800 13px "Segoe UI", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(b.label, b.x + b.w * 0.5, b.y + b.h * 0.5 + 1);
+  }
+  ctx.restore();
+}
+
 function drawStatusPills(ctx, player) {
-  let py = CANVAS_H - 78;
+  let py = CANVAS_H - 134;
   const pills = [];
   if (player.shieldTimer > 0) pills.push({ text: `SHIELD ${player.shieldTimer.toFixed(1)}s`, color: '#2dd4bf' });
   if (player.starTimer > 0) pills.push({ text: `RAINBOW ${player.starTimer.toFixed(1)}s`, color: '#ec4899' });
@@ -626,10 +672,10 @@ function drawCountdownOverlay(ctx, state) {
   const sub = val > 0 ? 'GET READY ON THE GRID — HOLD THROTTLE AT GO!' : 'FLOOR IT! DRIFT CORNERS FOR MINI-TURBO!';
 
   ctx.save();
-  // Positioned neatly above the start/finish gantry so the gantry banner, 5 race lights & all 8 karts remain unobstructed!
-  ctx.fillStyle = 'rgba(11, 15, 28, 0.84)';
+  // Positioned cleanly at top-center (y=18..102) so the gantry banner, 5 race lights & all 8 karts are 100% unobstructed!
+  ctx.fillStyle = 'rgba(11, 15, 28, 0.88)';
   ctx.beginPath();
-  ctx.roundRect(CANVAS_W * 0.5 - 210, 118, 420, 82, 20);
+  ctx.roundRect(CANVAS_W * 0.5 - 215, 18, 430, 84, 20);
   ctx.fill();
   ctx.strokeStyle = col;
   ctx.lineWidth = 3;
@@ -640,13 +686,13 @@ function drawCountdownOverlay(ctx, state) {
   ctx.textBaseline = 'middle';
   ctx.strokeStyle = '#0f172a';
   ctx.lineWidth = 6;
-  ctx.strokeText(label, CANVAS_W * 0.5, 152);
+  ctx.strokeText(label, CANVAS_W * 0.5, 52);
   ctx.fillStyle = col;
-  ctx.fillText(label, CANVAS_W * 0.5, 152);
+  ctx.fillText(label, CANVAS_W * 0.5, 52);
 
   ctx.fillStyle = '#f8fafc';
   ctx.font = '700 12px "Segoe UI", sans-serif';
-  ctx.fillText(sub, CANVAS_W * 0.5, 186);
+  ctx.fillText(sub, CANVAS_W * 0.5, 86);
   ctx.restore();
 }
 
@@ -1056,22 +1102,39 @@ export function drawFinishScreen(ctx, track, state, hitRegions, hoverId) {
   const grade = gradeForRank(rank);
   const standings = state.finalStandings || state.karts;
 
-  // Translucent celebratory backdrop so the checkered finish line & confetti shine behind!
-  ctx.fillStyle = 'rgba(9, 13, 28, 0.62)';
+  // Translucent celebratory backdrop so the checkered finish line, gantry & confetti shine behind!
+  ctx.fillStyle = 'rgba(9, 13, 28, 0.44)';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+
+  // Checkered race flag header ribbons
+  const sq = 16;
+  for (let i = 0; i < Math.ceil(CANVAS_W / sq); i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.9)' : 'rgba(15,23,42,0.9)';
+    ctx.fillRect(i * sq, 0, sq, 10);
+  }
 
   // Top Victory Banner
   ctx.save();
   ctx.fillStyle = 'rgba(15, 23, 42, 0.92)';
   ctx.beginPath();
-  ctx.roundRect(180, 26, 920, 108, 22);
+  ctx.roundRect(126, 26, 1028, 108, 22);
   ctx.fill();
   ctx.strokeStyle = grade.color;
   ctx.lineWidth = 3.5;
   ctx.stroke();
 
+  // Checkered flag emblems inside banner corners (generous margin from title text!)
+  for (const sideX of [152, 1088]) {
+    for (let r = 0; r < 3; r++) {
+      for (let c = 0; c < 4; c++) {
+        ctx.fillStyle = (r + c) % 2 === 0 ? '#ffffff' : '#0f172a';
+        ctx.fillRect(sideX + c * 10, 56 + r * 10, 10, 10);
+      }
+    }
+  }
+
   ctx.fillStyle = grade.color;
-  ctx.font = 'italic 900 46px "Segoe UI", sans-serif';
+  ctx.font = 'italic 900 40px "Segoe UI", sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(`${rank}${ordinalSuffix(rank)} PLACE — ${grade.title}`, CANVAS_W * 0.5, 76);
 
@@ -1157,7 +1220,7 @@ export function drawFinishScreen(ctx, track, state, hitRegions, hoverId) {
   ctx.fillText(`RANK RATING: ${grade.grade}`, 206, 522);
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 13px "Segoe UI", sans-serif';
-  ctx.fillText(`Mini-Turbos Triggered: ${player.miniTurboCount}`, 206, 546);
+  ctx.fillText(`Mini-Turbos: ${player.miniTurboCount}   •   Shortcuts: ${player.shortcutsTaken || 0}`, 206, 546);
   ctx.fillText(`Items Used: ${player.itemsUsed}`, 206, 568);
   ctx.restore();
 

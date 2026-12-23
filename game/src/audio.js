@@ -296,6 +296,12 @@ export class AudioEngine {
     this._tone(strong ? 520 : 420, 0.32, 'triangle', 0.14, strong ? 1120 : 860, 0.04);
   }
 
+  playShortcut() {
+    const notes = [587.33, 739.99, 880, 1174.66];
+    notes.forEach((f, idx) => this._tone(f, 0.16, 'triangle', 0.18, f * 1.06, idx * 0.05));
+    this._tone(293.66, 0.32, 'sawtooth', 0.12, 880, 0.02);
+  }
+
   playItemPickup() {
     this._tone(587, 0.09, 'triangle', 0.17, 880);
     this._tone(880, 0.12, 'sine', 0.16, 1175, 0.07);

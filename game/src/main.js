@@ -48,6 +48,7 @@ const audio = new AudioEngine();
 const previewTracks = TRACKS.map((_, idx) => createTrack(idx, seedParam));
 
 const keys = new Set();
+const touchPointers = new Map();
 let mousePos = { x: -1, y: -1 };
 let hoverId = null;
 let hitRegions = [];
@@ -61,6 +62,7 @@ const state = {
   karts: [],
   player: null,
   rng: createRng(seedParam),
+  touchInput: { left: false, right: false, drift: false },
 
   // Timing & animation
   animTime: 0,
@@ -215,12 +217,13 @@ function initRace(trackIndex = state.selectedTrack, nextMode = 'countdown') {
 }
 
 function readPlayerKeyboardInput() {
-  const throttle = keys.has('ArrowUp') || keys.has('KeyW') ? 1 : 0;
+  const touchActive = state.touchInput.left || state.touchInput.right || state.touchInput.drift;
+  const throttle = keys.has('ArrowUp') || keys.has('KeyW') || touchActive ? 1 : 0;
   const brake = keys.has('ArrowDown') || keys.has('KeyS') ? 1 : 0;
   let steer = 0;
-  if (keys.has('ArrowLeft') || keys.has('KeyA')) steer -= 1;
-  if (keys.has('ArrowRight') || keys.has('KeyD')) steer += 1;
-  const drift = keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('Space');
+  if (keys.has('ArrowLeft') || keys.has('KeyA') || state.touchInput.left) steer -= 1;
+  if (keys.has('ArrowRight') || keys.has('KeyD') || state.touchInput.right) steer += 1;
+  const drift = keys.has('ShiftLeft') || keys.has('ShiftRight') || keys.has('Space') || state.touchInput.drift;
   return { throttle, brake, steer, drift, useItem: false, reset: false };
 }
 
@@ -363,10 +366,96 @@ function stepSimulation(dt, autopilot = false) {
 }
 
 // ============================================================================
-// DETERMINISTIC SCREENSHOT STAGING (?shot=start|grid|race|finish)
+// DETERMINISTIC SCREENSHOT STAGING (?shot=cover|grid|items|finish|start|race)
 // ============================================================================
 function setupShotState(shotName) {
   state.shotMode = shotName;
+
+  if (shotName === 'cover') {
+    // 1-cover.jpg: Hero full-action race cover on Sunset Coast GP!
+    // Shows wide vibrant track, red/white curbs, lush coastal scenery, inside-apex SHORTCUT ramp
+    // & sign, glowing '?' Item Box row, distant Start/Finish Gantry, 6 colorful karts battling,
+    // Blaze mid-drift with Tier 3 sparks + twin boost flames + speed lines, and complete HUD!
+    initRace(0, 'racing');
+    state.animTime = 3.85;
+    state.raceTime = 46.18;
+    state.bgOffset = 0.85;
+
+    const finalShortcut = state.track.shortcuts[1];
+    const startSeg = finalShortcut ? finalShortcut.startSeg : state.track.segCount - 98;
+    const p = state.player;
+    p.lap = 2;
+    p.z = ((startSeg - 11) * SEG_LEN + state.track.trackLength) % state.track.trackLength;
+    p.x = -0.16;
+    p.speed = PHYSICS.maxSpeed * 1.18;
+    p.drifting = true;
+    p.driftDir = 1;
+    p.driftCharge = 2.30;
+    p.driftTier = 3;
+    p.visualTilt = 0.72;
+    p.boostTimer = 0.9;
+    p.boostPower = 1.38;
+    p.miniTurboCount = 5;
+    p.shortcutsTaken = 1;
+    p.item = 'turbo_juice';
+    p.bestLap = 23.84;
+    p.totalProgress = state.track.trackLength + p.z;
+
+    // Rich drift sparks & tire smoke around foreground player kart
+    for (let i = 0; i < 18; i++) {
+      state.spawnDriftParticle(p, i % 2 === 0 ? '#f472b6' : '#fde047', i % 3 !== 0);
+    }
+
+    // Place 5 rivals cleanly separated across lanes & shortcut (zero nameplate overlap!)
+    const aiPlacements = [
+      { aheadSeg: 14, x: 0.42, lap: 2, drift: true, boost: true, shield: false },   // Nova (cyan) 1st right-center
+      { aheadSeg: 16, x: -0.56, lap: 2, drift: true, boost: false, shield: false }, // Bolt (yellow) left
+      { aheadSeg: 20, x: 1.02, lap: 2, drift: false, boost: true, shield: false },  // Viper (green) blazing through SHORTCUT!
+      { aheadSeg: 26, x: -0.14, lap: 2, drift: true, boost: false, shield: true },  // Mochi (pink) center w/ shield
+      { aheadSeg: 36, x: -0.42, lap: 2, drift: false, boost: false, shield: false }, // Kuma (orange) left-ahead
+      { aheadSeg: -20, x: -0.32, lap: 2, drift: false, boost: false, shield: false },
+      { aheadSeg: -140, x: 0.20, lap: 2, drift: false, boost: false, shield: false },
+    ];
+    let aiIdx = 0;
+    for (const k of state.karts) {
+      if (k.isPlayer) continue;
+      const pl = aiPlacements[aiIdx++];
+      k.lap = pl.lap;
+      k.z = ((p.z + pl.aheadSeg * SEG_LEN) % state.track.trackLength + state.track.trackLength) % state.track.trackLength;
+      k.x = pl.x;
+      k.speed = PHYSICS.maxSpeed * (pl.boost ? 1.12 : 0.96);
+      k.drifting = pl.drift;
+      k.driftDir = pl.drift ? 1 : 0;
+      k.driftTier = pl.drift ? 2 : 0;
+      k.visualTilt = pl.drift ? 0.62 : 0.14;
+      k.boostTimer = pl.boost ? 0.8 : 0;
+      k.boostPower = pl.boost ? 1.34 : 1.0;
+      k.shieldTimer = pl.shield ? 6.0 : 0;
+      k.totalProgress = (k.lap - 1) * state.track.trackLength + p.z + pl.aheadSeg * SEG_LEN;
+    }
+    const nova = state.karts.find((k) => k.id === 'nova');
+    if (nova) nova.totalProgress = p.totalProgress + 1600;
+    for (const k of state.karts) {
+      if (!k.isPlayer && k.id !== 'nova') {
+        k.totalProgress = Math.min(k.totalProgress, p.totalProgress - 500 - k.gridSlot * 420);
+      }
+    }
+    updateRankings(state.karts);
+
+    // Ensure the late-lap item box row sits visibly right ahead on the curve!
+    const lateRow = state.track.itemBoxes.slice(-4);
+    const boxSeg = (startSeg + 6) % state.track.segCount;
+    const laneXs = [-0.60, -0.20, 0.20, 0.60];
+    lateRow.forEach((box, idx) => {
+      box.segIndex = boxSeg;
+      box.z = boxSeg * SEG_LEN + SEG_LEN * 0.5;
+      box.x = laneXs[idx];
+      box.active = true;
+    });
+
+    state.addBanner('ULTRA TURBO! SHORTCUT AHEAD!', '#facc15', 1.5);
+    return;
+  }
 
   if (shotName === 'start') {
     initRace(0, 'title');
@@ -374,7 +463,6 @@ function setupShotState(shotName) {
     state.bgOffset = 0.35;
     state.player.z = 52 * SEG_LEN;
     state.player.x = 0.08;
-    // Place AI karts visibly cruising down Sunset Coast GP straight/curve ahead
     const offsets = [
       [14, -0.45], [22, 0.38], [30, -0.15], [39, 0.52],
       [48, -0.42], [58, 0.25], [68, -0.1],
@@ -392,58 +480,59 @@ function setupShotState(shotName) {
   }
 
   if (shotName === 'grid') {
-    initRace(0, 'countdown');
+    // 2-grid.jpg: All 8 vivid karts on staggered starting grid boxes, Alpine Pine Peak
+    // aurora mountains, Start/Finish Gantry & 5 glowing red countdown lights!
+    initRace(2, 'countdown');
     state.animTime = 2.1;
     state.countdownTimer = 1.05;
     state.countdownValue = 1;
     state.bgOffset = 0;
-    // All 8 karts sit neatly on their staggered painted starting grid boxes right behind the checkered line & gantry!
     return;
   }
 
-  if (shotName === 'race') {
-    // Showcase Neon Metro Circuit mid-race with player drifting with orange/magenta sparks,
-    // AI rivals ahead, glowing row of 4 '?' Item Boxes right in front, and full crisp HUD!
+  if (shotName === 'items' || shotName === 'race') {
+    // 3-items.jpg: Item Comeback showcase on upgraded Neon Metro Circuit!
+    // Player Blaze activates Rainbow Turbo + holds Thunder Cloud while Bubble Blast spins out
+    // Nova ahead (exact 1x spin + dizzy stars), Bolt shields with Bubble Dome, Mochi gets zapped,
+    // oil slick shimmers on track, and glowing '?' Item Boxes sit ahead!
     initRace(1, 'racing');
     state.animTime = 4.25;
-    state.raceTime = 41.85;
-    state.bgOffset = 1.4;
+    state.raceTime = 58.40;
+    state.bgOffset = 1.35;
 
-    // Locate an item box row on a visually dramatic curved section
-    const targetBoxRow = state.track.itemBoxes[8]; // 3rd row of 4 boxes
+    const targetBoxRow = state.track.itemBoxes[8];
     const rowSeg = targetBoxRow.segIndex;
 
     const p = state.player;
-    p.lap = 2;
-    p.z = ((rowSeg - 13) * SEG_LEN + state.track.trackLength) % state.track.trackLength;
-    p.x = -0.18;
-    p.speed = PHYSICS.maxSpeed * 1.06;
+    p.lap = 3;
+    p.z = ((rowSeg - 21) * SEG_LEN + state.track.trackLength) % state.track.trackLength;
+    p.x = -0.14;
+    p.speed = PHYSICS.starMaxSpeed * 0.98;
     p.drifting = true;
     p.driftDir = 1;
-    p.driftCharge = 1.85;
+    p.driftCharge = 1.65;
     p.driftTier = 2;
-    p.visualTilt = 0.78;
-    p.boostTimer = 0.55;
-    p.boostPower = 1.32;
-    p.miniTurboCount = 4;
-    p.item = 'turbo_juice';
-    p.bestLap = 24.62;
-    p.totalProgress = state.track.trackLength + p.z;
+    p.visualTilt = 0.62;
+    p.starTimer = 4.2;
+    p.boostTimer = 1.6;
+    p.boostPower = 1.36;
+    p.miniTurboCount = 6;
+    p.item = 'thunder_cloud';
+    p.bestLap = 24.42;
+    p.totalProgress = 2 * state.track.trackLength + p.z;
 
-    // Spawn rich drift sparks & tire smoke around player rear wheels
     for (let i = 0; i < 16; i++) {
-      state.spawnDriftParticle(p, i % 2 === 0 ? '#fb923c' : '#fde047', i % 3 !== 0);
+      state.spawnDriftParticle(p, i % 2 === 0 ? '#f472b6' : '#38bdf8', true);
     }
 
-    // Position AI karts so 3 are clearly ahead & beside without blocking the row of 4 glowing '?' Item Boxes!
     const aiPlacements = [
-      { aheadSeg: 20, x: 0.44, lap: 2, drift: true, shield: false },   // 1st place Nova ahead on curve
-      { aheadSeg: 18, x: -0.52, lap: 2, drift: true, shield: true },   // Bolt with bubble shield
-      { aheadSeg: 30, x: 0.08, lap: 2, drift: false, shield: false },  // Mochi further up the hill
-      { aheadSeg: -14, x: 0.42, lap: 2, drift: false, shield: false },
-      { aheadSeg: -85, x: -0.25, lap: 2, drift: false, shield: false },
-      { aheadSeg: -210, x: 0.18, lap: 2, drift: false, shield: false },
-      { aheadSeg: -380, x: -0.3, lap: 1, drift: false, shield: false },
+      { aheadSeg: 13, x: 0.44, lap: 3, spin: true, shield: false, zapped: false },   // Nova spinning out from Bubble Blast!
+      { aheadSeg: 15, x: -0.52, lap: 3, spin: false, shield: true, zapped: false },  // Bolt protected by Bubble Shield!
+      { aheadSeg: 26, x: 0.06, lap: 3, spin: false, shield: false, zapped: true },   // Mochi zapped by Thunder Cloud!
+      { aheadSeg: 33, x: 0.46, lap: 3, spin: false, shield: false, zapped: false },  // Viper ahead
+      { aheadSeg: -25, x: -0.25, lap: 3, spin: false, shield: false, zapped: false },
+      { aheadSeg: -110, x: 0.18, lap: 3, spin: false, shield: false, zapped: false },
+      { aheadSeg: -240, x: -0.3, lap: 2, spin: false, shield: false, zapped: false },
     ];
     let aiIdx = 0;
     for (const k of state.karts) {
@@ -452,31 +541,40 @@ function setupShotState(shotName) {
       k.lap = pl.lap;
       k.z = ((p.z + pl.aheadSeg * SEG_LEN) % state.track.trackLength + state.track.trackLength) % state.track.trackLength;
       k.x = pl.x;
-      k.speed = PHYSICS.maxSpeed * 0.96;
-      k.drifting = pl.drift;
-      k.driftDir = pl.drift ? 1 : 0;
-      k.driftTier = pl.drift ? 2 : 0;
-      k.visualTilt = pl.drift ? 0.65 : 0.15;
-      k.shieldTimer = pl.shield ? 6.0 : 0;
+      k.speed = PHYSICS.maxSpeed * (pl.spin ? 0.48 : pl.zapped ? 0.65 : 0.96);
+      k.spinTimer = pl.spin ? 0.38 : 0;
+      k.spinAngle = pl.spin ? Math.PI * 0.92 : 0;
+      k.shieldTimer = pl.shield ? 6.5 : 0;
+      k.lightningTimer = pl.zapped ? 2.6 : 0;
+      k.visualTilt = pl.spin ? 0.35 : 0.15;
       k.totalProgress = (k.lap - 1) * state.track.trackLength + p.z + pl.aheadSeg * SEG_LEN;
     }
-    // Make player 2nd place (behind Nova)
-    const nova = state.karts.find((k) => k.id === 'nova');
-    if (nova) nova.totalProgress = p.totalProgress + 1900;
+
+    // Put player 4th making an exciting comeback!
+    const aheadIds = ['nova', 'bolt', 'mochi'];
+    aheadIds.forEach((id, i) => {
+      const rival = state.karts.find((k) => k.id === id);
+      if (rival) rival.totalProgress = p.totalProgress + (3 - i) * 1400;
+    });
     for (const k of state.karts) {
-      if (!k.isPlayer && k.id !== 'nova') {
-        k.totalProgress = Math.min(k.totalProgress, p.totalProgress - 600 - k.gridSlot * 450);
+      if (!k.isPlayer && !aheadIds.includes(k.id)) {
+        k.totalProgress = Math.min(k.totalProgress, p.totalProgress - 700 - k.gridSlot * 450);
       }
     }
     updateRankings(state.karts);
 
-    // Place a visible Bubble Blast projectile streaking ahead & an Oil Slick clearly on the shoulder
+    // Impact burst on spinning Nova + streaking Bubble Blast + shimmering Oil Slick
+    const nova = state.karts.find((k) => k.id === 'nova');
+    if (nova) {
+      state.spawnBurst(nova.x, nova.z, '#38bdf8', 20);
+      state.spawnBurst(nova.x, nova.z, '#fde047', 12);
+    }
     state.projectiles.push({
       type: 'bubble_blast',
-      ownerId: 'bolt',
+      ownerId: 'blaze',
       targetId: 'nova',
-      x: 0.34,
-      z: (p.z + 15.5 * SEG_LEN) % state.track.trackLength,
+      x: 0.36,
+      z: (p.z + 10.5 * SEG_LEN) % state.track.trackLength,
       speed: PHYSICS.maxSpeed * 1.6,
       life: 4,
       pulse: 2.2,
@@ -484,31 +582,33 @@ function setupShotState(shotName) {
     state.oilSlicks.push({
       ownerId: 'mochi',
       x: -0.68,
-      z: (p.z + 8.5 * SEG_LEN) % state.track.trackLength,
+      z: (p.z + 9.5 * SEG_LEN) % state.track.trackLength,
       life: 16,
       graceTimer: 0,
     });
-    state.addBanner('SUPER TURBO CHARGED!', '#fb923c', 1.5);
+    state.addBanner('RAINBOW TURBO COMEBACK!', '#f472b6', 1.5);
     return;
   }
 
   if (shotName === 'finish') {
-    // Alpine Pine Peak victory crossing the checkered line with confetti & Championship Podium!
-    initRace(2, 'finish');
+    // 4-finish.jpg: Victory crossing the checkered Finish Line & Gantry with confetti & Podium!
+    initRace(0, 'finish');
     state.animTime = 5.4;
-    state.raceTime = 76.42;
-    state.finishAnchorTime = 76.42;
-    state.bgOffset = 0.2;
+    state.raceTime = 75.42;
+    state.finishAnchorTime = 75.42;
+    state.bgOffset = 0.1;
 
     const p = state.player;
     p.lap = TOTAL_LAPS;
-    p.z = 2.5 * SEG_LEN;
+    // Positioned right behind the checkered line & gantry so both frame the victory screen!
+    p.z = state.track.trackLength - 5.5 * SEG_LEN;
     p.x = 0.0;
-    p.speed = PHYSICS.maxSpeed * 0.9;
+    p.speed = PHYSICS.maxSpeed * 0.95;
     p.finished = true;
-    p.finishTime = 76.42;
-    p.bestLap = 24.38;
+    p.finishTime = 75.42;
+    p.bestLap = 24.18;
     p.miniTurboCount = 9;
+    p.shortcutsTaken = 3;
     p.itemsUsed = 5;
     p.totalProgress = TOTAL_LAPS * state.track.trackLength + 500;
 
@@ -517,16 +617,15 @@ function setupShotState(shotName) {
       if (k.isPlayer) continue;
       k.lap = TOTAL_LAPS;
       k.finished = true;
-      k.finishTime = 76.42 + offset * 0.84 + (offset % 2) * 0.17;
-      k.bestLap = 24.7 + offset * 0.29;
-      k.z = (state.track.trackLength - offset * 3 * SEG_LEN) % state.track.trackLength;
+      k.finishTime = 75.42 + offset * 0.84 + (offset % 2) * 0.17;
+      k.bestLap = 24.5 + offset * 0.29;
+      k.z = (state.track.trackLength - (offset * 3 + 7) * SEG_LEN) % state.track.trackLength;
       k.totalProgress = TOTAL_LAPS * state.track.trackLength - offset * 400;
       offset++;
     }
     state.finalStandings = updateRankings(state.karts);
 
-    // Pre-scatter colorful confetti across the entire 1280x720 frame!
-    spawnConfettiBurst(120);
+    spawnConfettiBurst(135);
     for (const c of state.confetti) {
       c.y = state.rng() * CANVAS_H;
     }
@@ -591,6 +690,7 @@ function runAutotest() {
       playerItemsUsed: p.itemsUsed,
       playerDrifts: p.driftCount,
       playerMiniTurbos: p.miniTurboCount,
+      playerShortcuts: p.shortcutsTaken,
       minAiProgressLaps: Number((Math.min(...aiKarts.map((k) => k.totalProgress)) / state.track.trackLength).toFixed(2)),
     },
   };
@@ -704,17 +804,45 @@ function findHitRegion(x, y) {
   return null;
 }
 
+function syncTouchFlags() {
+  state.touchInput.left = false;
+  state.touchInput.right = false;
+  state.touchInput.drift = false;
+  for (const id of touchPointers.values()) {
+    if (id === 'touch_left') state.touchInput.left = true;
+    else if (id === 'touch_right') state.touchInput.right = true;
+    else if (id === 'touch_drift') state.touchInput.drift = true;
+  }
+}
+
 canvas.addEventListener('mousemove', (evt) => {
   mousePos = getCanvasCoords(evt);
   hoverId = findHitRegion(mousePos.x, mousePos.y);
   canvas.style.cursor = hoverId ? 'pointer' : 'default';
 });
 
-canvas.addEventListener('mousedown', (evt) => {
+canvas.addEventListener('pointerdown', (evt) => {
   audio.unlock();
   const pt = getCanvasCoords(evt);
   const hit = findHitRegion(pt.x, pt.y);
-  if (hit) handleButtonAction(hit);
+  if (!hit) return;
+  if (hit === 'touch_left' || hit === 'touch_right' || hit === 'touch_drift') {
+    touchPointers.set(evt.pointerId, hit);
+    syncTouchFlags();
+    try { canvas.setPointerCapture(evt.pointerId); } catch {}
+  } else if (hit === 'touch_item') {
+    if (state.mode === 'racing') useKartItem(state.player, state.track, state, audio);
+  } else {
+    handleButtonAction(hit);
+  }
+});
+
+canvas.addEventListener('pointerup', (evt) => {
+  if (touchPointers.delete(evt.pointerId)) syncTouchFlags();
+});
+
+canvas.addEventListener('pointercancel', (evt) => {
+  if (touchPointers.delete(evt.pointerId)) syncTouchFlags();
 });
 
 window.addEventListener('keydown', (evt) => {

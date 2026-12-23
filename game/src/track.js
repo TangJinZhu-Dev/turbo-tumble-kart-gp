@@ -18,13 +18,15 @@ function makeSegment(index, y1, y2, curve, palette) {
     curve,
     color: {
       road: alt ? palette.roadDark : palette.roadLight,
+      verge: alt ? palette.vergeDark : palette.vergeLight,
       grass: alt ? palette.grassDark : palette.grassLight,
       curb: alt ? palette.curbDark : palette.curbLight,
       lane: alt ? null : palette.lane,
     },
     isStartFinish: false,
     isGridZone: false,
-    boostPad: null,     // { xMin, xMax, label }
+    boostPad: null,     // { xMin, xMax, xCenter }
+    shortcutRamp: null, // { id, side, xMin, xMax, xCenter, isEntry, isExit, label }
     props: [],          // Static decorative roadside sprites
     hazards: [],        // Collidable tire walls & traffic cones
     clip: 0,
@@ -169,19 +171,19 @@ function populateScenery(segments, trackConfig, rng) {
     const seg = segments[i];
     const inGrandstand = i < 38;
 
-    // Curve chevron signs on the outside of sharp turns
-    if (Math.abs(seg.curve) >= 2.5 && i % 9 === 0) {
-      const outside = seg.curve > 0 ? -1.45 : 1.45;
+    // Curve chevron signs on the outside of medium & sharp turns
+    if (Math.abs(seg.curve) >= 2.0 && i % 7 === 0) {
+      const outside = seg.curve > 0 ? -1.42 : 1.42;
       seg.props.push({
         type: 'chevron',
         x: outside,
         dir: seg.curve > 0 ? 1 : -1,
-        scale: 0.95,
+        scale: 1.15,
       });
     }
 
     // Neon overhead arches on neon track, banner bridges on others
-    if (theme === 'neon' && i > 45 && i % 72 === 0) {
+    if (theme === 'neon' && i > 45 && i % 88 === 0) {
       seg.props.push({ type: 'neon_arch', x: 0, scale: 1.0 });
     } else if (theme !== 'neon' && i > 120 && i % 190 === 0) {
       seg.props.push({ type: 'banner_arch', x: 0, scale: 1.0, text: billboardTexts[i % billboardTexts.length] });
@@ -190,43 +192,44 @@ function populateScenery(segments, trackConfig, rng) {
     if (inGrandstand) continue;
 
     // Street lamps / glowing pylons
-    if (i % 16 === 0) {
-      seg.props.push({ type: 'lamp', x: -1.32, side: -1, scale: 0.92 });
-      seg.props.push({ type: 'lamp', x: 1.32, side: 1, scale: 0.92 });
+    if (i % 18 === 0) {
+      seg.props.push({ type: 'lamp', x: -1.36, side: -1, scale: 0.96 });
+      seg.props.push({ type: 'lamp', x: 1.36, side: 1, scale: 0.96 });
     }
 
     // Sponsor billboards
-    if (i % 54 === 22) {
-      const side = (Math.floor(i / 54) % 2 === 0) ? -1 : 1;
+    if (i % 58 === 22) {
+      const side = (Math.floor(i / 58) % 2 === 0) ? -1 : 1;
       seg.props.push({
         type: 'billboard',
-        x: side * 1.72,
-        scale: 1.0,
-        text: billboardTexts[Math.floor(i / 54) % billboardTexts.length],
+        x: side * 1.78,
+        scale: 1.08,
+        text: billboardTexts[Math.floor(i / 58) % billboardTexts.length],
         accent: side < 0 ? trackConfig.palette.gantryPrimary : trackConfig.palette.gantryAccent,
       });
     }
 
-    // Theme-specific trees, towers, umbrellas, chalets
-    if (i % 5 === 0) {
-      const sideL = -(1.55 + rng() * 1.9);
-      const sideR = 1.55 + rng() * 1.9;
+    // Theme-specific grounded trees, buildings, umbrellas, chalets (less cluttered!)
+    const propStep = theme === 'neon' ? 10 : 6;
+    if (i % propStep === 0) {
+      const sideL = -(1.68 + rng() * 1.55);
+      const sideR = 1.68 + rng() * 1.55;
       if (theme === 'sunset') {
-        seg.props.push({ type: rng() < 0.78 ? 'palm' : 'umbrella', x: sideL, scale: 0.85 + rng() * 0.45 });
+        seg.props.push({ type: rng() < 0.78 ? 'palm' : 'umbrella', x: sideL, scale: 0.92 + rng() * 0.42 });
         if (rng() < 0.85) {
-          seg.props.push({ type: rng() < 0.72 ? 'palm' : 'bush', x: sideR, scale: 0.85 + rng() * 0.45 });
+          seg.props.push({ type: rng() < 0.72 ? 'palm' : 'bush', x: sideR, scale: 0.92 + rng() * 0.42 });
         }
-        if (i % 95 === 0) {
-          seg.props.push({ type: 'lighthouse', x: 2.95, scale: 1.25 });
+        if (i % 96 === 0) {
+          seg.props.push({ type: 'lighthouse', x: 2.85, scale: 1.3 });
         }
       } else if (theme === 'neon') {
-        seg.props.push({ type: rng() < 0.65 ? 'tower' : 'holo_pillar', x: sideL * 1.15, scale: 0.9 + rng() * 0.55 });
-        seg.props.push({ type: rng() < 0.65 ? 'tower' : 'holo_pillar', x: sideR * 1.15, scale: 0.9 + rng() * 0.55 });
+        seg.props.push({ type: rng() < 0.72 ? 'tower' : 'holo_pillar', x: sideL * 1.15, scale: 1.0 + rng() * 0.45 });
+        seg.props.push({ type: rng() < 0.72 ? 'tower' : 'holo_pillar', x: sideR * 1.15, scale: 1.0 + rng() * 0.45 });
       } else {
-        seg.props.push({ type: rng() < 0.82 ? 'pine' : 'snowman', x: sideL, scale: 0.85 + rng() * 0.5 });
-        seg.props.push({ type: rng() < 0.82 ? 'pine' : 'rock', x: sideR, scale: 0.85 + rng() * 0.5 });
-        if (i % 110 === 0) {
-          seg.props.push({ type: 'chalet', x: -2.7, scale: 1.15 });
+        seg.props.push({ type: rng() < 0.82 ? 'pine' : 'snowman', x: sideL, scale: 0.92 + rng() * 0.46 });
+        seg.props.push({ type: rng() < 0.82 ? 'pine' : 'rock', x: sideR, scale: 0.92 + rng() * 0.46 });
+        if (i % 108 === 0) {
+          seg.props.push({ type: 'chalet', x: -2.65, scale: 1.2 });
         }
       }
     }
@@ -266,13 +269,92 @@ function populateScenery(segments, trackConfig, rng) {
   }
 }
 
+function buildShortcutRamps(segments, total) {
+  // Place 2 discoverable inside-apex shortcut ramps per circuit:
+  // 1) Mid-circuit sharp bend shortcut
+  // 2) Final-bend shortcut opening onto the home straight toward the Start/Finish gantry!
+  const shortcuts = [];
+  const candidates = [
+    { startSearch: Math.floor(total * 0.34), endSearch: Math.floor(total * 0.56), label: 'APEX SHORTCUT' },
+    { startSearch: Math.floor(total * 0.80), endSearch: total - 92, label: 'FINAL SHORTCUT' },
+  ];
+
+  let shortcutId = 1;
+  for (const cand of candidates) {
+    let bestIdx = cand.startSearch;
+    let bestCurveAbs = -1;
+    for (let i = cand.startSearch; i < cand.endSearch; i++) {
+      const cAbs = Math.abs(segments[i].curve);
+      if (cAbs > bestCurveAbs) {
+        bestCurveAbs = cAbs;
+        bestIdx = i;
+      }
+    }
+
+    const curve = segments[bestIdx].curve;
+    const side = curve >= 0 ? 1 : -1; // inside apex of turn
+    const xMin = side > 0 ? 0.72 : -1.36;
+    const xMax = side > 0 ? 1.36 : -0.72;
+    const xCenter = side > 0 ? 1.04 : -1.04;
+    const lengthSegs = 12;
+
+    // Clear colliding roadside props/hazards along the shortcut corridor
+    for (let k = -3; k <= lengthSegs + 3; k++) {
+      const idx = (bestIdx + k + total) % total;
+      const seg = segments[idx];
+      seg.hazards = seg.hazards.filter((h) => Math.sign(h.x) !== side);
+      seg.props = seg.props.filter((p) => {
+        if (p.type === 'gantry' || p.type === 'neon_arch' || p.type === 'banner_arch') return true;
+        return Math.sign(p.x) !== side || Math.abs(p.x) > 1.75;
+      });
+    }
+
+    // Place a vivid 'SHORTCUT >>' signpost just before the shortcut entrance
+    const signSegIdx = (bestIdx - 3 + total) % total;
+    segments[signSegIdx].props.push({
+      type: 'shortcut_sign',
+      x: side * 1.44,
+      side,
+      scale: 1.18,
+    });
+
+    for (let k = 0; k < lengthSegs; k++) {
+      const idx = (bestIdx + k) % total;
+      segments[idx].shortcutRamp = {
+        id: shortcutId,
+        side,
+        xMin,
+        xMax,
+        xCenter,
+        isEntry: k < 2,
+        isExit: k >= lengthSegs - 2,
+        label: cand.label,
+      };
+    }
+
+    shortcuts.push({
+      id: shortcutId,
+      startSeg: bestIdx,
+      endSeg: (bestIdx + lengthSegs) % total,
+      side,
+      xMin,
+      xMax,
+      xCenter,
+      label: cand.label,
+    });
+    shortcutId++;
+  }
+
+  return shortcuts;
+}
+
 function buildItemBoxes(segments, total) {
   const boxes = [];
   const rowCount = 7;
   let idCounter = 1;
 
   for (let r = 0; r < rowCount; r++) {
-    const segIndex = Math.floor(((r + 0.32) / rowCount) * (total - 85)) + 42;
+    const segIndex = Math.floor(((r + 0.32) / rowCount) * (total - 95)) + 42;
     const z = segIndex * SEG_LEN + SEG_LEN * 0.5;
     const laneXs = [-0.62, -0.21, 0.21, 0.62];
     for (const x of laneXs) {
@@ -286,6 +368,20 @@ function buildItemBoxes(segments, total) {
         bobPhase: (idCounter * 0.85) % (Math.PI * 2),
       });
     }
+  }
+  // Bonus late-lap item row right before the home straight for dramatic finish-line comebacks!
+  const finalRowSeg = total - 82;
+  const finalRowZ = finalRowSeg * SEG_LEN + SEG_LEN * 0.5;
+  for (const x of [-0.62, -0.21, 0.21, 0.62]) {
+    boxes.push({
+      id: idCounter++,
+      segIndex: finalRowSeg,
+      z: finalRowZ,
+      x,
+      active: true,
+      respawnTimer: 0,
+      bobPhase: (idCounter * 0.85) % (Math.PI * 2),
+    });
   }
   return boxes;
 }
@@ -377,6 +473,7 @@ export function createTrack(trackIndex = 0, seed = 1) {
   }
 
   populateScenery(segments, config, rng);
+  const shortcuts = buildShortcutRamps(segments, segments.length);
   const itemBoxes = buildItemBoxes(segments, segments.length);
   const minimap = buildMinimapPath(segments);
 
@@ -389,6 +486,7 @@ export function createTrack(trackIndex = 0, seed = 1) {
     segments,
     segCount: segments.length,
     trackLength,
+    shortcuts,
     itemBoxes,
     minimap,
     getSegmentByZ(z) {

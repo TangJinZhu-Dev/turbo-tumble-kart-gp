@@ -65,9 +65,12 @@ export function createKarts(track, rng) {
       shieldTimer: 0,
       spinTimer: 0,
       spinAngle: 0,
+      hitGraceTimer: 0,
       lightningTimer: 0,
       resetTimer: 0,
       bumpCooldown: 0,
+      shortcutCooldown: 0,
+      shortcutsTaken: 0,
       offroad: false,
       overRevTimer: 0,
 
@@ -108,13 +111,45 @@ export function triggerBoost(kart, duration, power, audio, isPlayer) {
     kart.boostTimer = Math.max(kart.boostTimer, duration);
     kart.boostPower = Math.max(kart.boostPower, power);
   }
+  // Immediate punchy speed surge so mini-turbos & shortcut boosts read right away
+  const surgeTarget = PHYSICS.maxSpeed * Math.min(1.48, power);
+  kart.speed = Math.min(surgeTarget, Math.max(kart.speed, kart.speed + 1350));
   if (isPlayer && audio) {
     audio.playBoost(power > 1.32);
   }
 }
 
+export function discoverShortcut(kart, shortcutRamp, state, audio) {
+  if (!shortcutRamp || kart.shortcutCooldown > 0) return false;
+  kart.shortcutCooldown = 2.6;
+  kart.shortcutsTaken++;
+  kart.hopVy = Math.max(kart.hopVy, 310);
+  triggerBoost(kart, 1.35, 1.38, audio, false);
+  state.spawnBurst(kart.x, kart.z, '#facc15', 18);
+  state.spawnBurst(kart.x, kart.z, '#22d3ee', 12);
+  if (kart.isPlayer) {
+    if (audio) audio.playShortcut();
+    state.addBanner('SHORTCUT! +TURBO', '#facc15', 1.45);
+  }
+  return true;
+}
+
+export function updateSpinOut(kart, dt) {
+  kart.spinTimer = Math.max(0, kart.spinTimer - dt);
+  // Spin exactly one full 360° rotation (0 -> 2π) over PHYSICS.spinDuration
+  const spinProgress = clamp(1 - kart.spinTimer / PHYSICS.spinDuration, 0, 1);
+  kart.spinAngle = spinProgress * Math.PI * 2;
+  kart.speed = Math.max(1800, kart.speed - PHYSICS.coastDecel * 1.15 * dt);
+  kart.visualTilt = Math.sin(kart.spinAngle) * 0.42;
+  if (kart.spinTimer === 0) {
+    kart.spinAngle = 0;
+    kart.visualTilt = 0;
+    kart.hitGraceTimer = PHYSICS.spinGraceDuration;
+  }
+}
+
 export function hitKart(kart, reason, state, audio) {
-  if (kart.finished || kart.resetTimer > 0) return false;
+  if (kart.finished || kart.resetTimer > 0 || kart.spinTimer > 0 || kart.hitGraceTimer > 0) return false;
 
   // Invincible under Rainbow Turbo
   if (kart.starTimer > 0) {
@@ -143,15 +178,15 @@ export function hitKart(kart, reason, state, audio) {
     return true;
   }
 
-  // Spin out
+  // Spin out (exact 1x 360-degree spin, quick recovery)
   kart.spinTimer = PHYSICS.spinDuration;
   kart.spinAngle = 0;
-  kart.speed *= 0.42;
+  kart.speed *= 0.52;
   kart.drifting = false;
   kart.driftCharge = 0;
   kart.driftTier = 0;
   kart.boostTimer = 0;
-  kart.hopVy = 260;
+  kart.hopVy = 250;
 
   if (kart.isPlayer && audio) audio.playSpinOut();
   state.spawnBurst(kart.x, kart.z, '#fb7185', 18);
@@ -188,7 +223,9 @@ export function stepKartPhysics(kart, input, dt, track, state, audio) {
   if (kart.starTimer > 0) kart.starTimer = Math.max(0, kart.starTimer - dt);
   if (kart.shieldTimer > 0) kart.shieldTimer = Math.max(0, kart.shieldTimer - dt);
   if (kart.lightningTimer > 0) kart.lightningTimer = Math.max(0, kart.lightningTimer - dt);
+  if (kart.hitGraceTimer > 0) kart.hitGraceTimer = Math.max(0, kart.hitGraceTimer - dt);
   if (kart.bumpCooldown > 0) kart.bumpCooldown = Math.max(0, kart.bumpCooldown - dt);
+  if (kart.shortcutCooldown > 0) kart.shortcutCooldown = Math.max(0, kart.shortcutCooldown - dt);
   if (kart.overRevTimer > 0) kart.overRevTimer = Math.max(0, kart.overRevTimer - dt);
 
   // Hop vertical physics
@@ -212,12 +249,9 @@ export function stepKartPhysics(kart, input, dt, track, state, audio) {
     return;
   }
 
-  // Spin-out animation
+  // Spin-out animation (spins exactly once: 0 -> 2π)
   if (kart.spinTimer > 0) {
-    kart.spinTimer = Math.max(0, kart.spinTimer - dt);
-    kart.spinAngle += dt * Math.PI * 5.2;
-    kart.speed = Math.max(1400, kart.speed - PHYSICS.coastDecel * 1.4 * dt);
-    kart.visualTilt = Math.sin(kart.spinAngle) * 0.4;
+    updateSpinOut(kart, dt);
     advanceTrackPosition(kart, dt, track, state, audio);
     return;
   }
@@ -231,8 +265,18 @@ export function stepKartPhysics(kart, input, dt, track, state, audio) {
     return;
   }
 
+  // Check if kart is riding a discoverable inside-apex shortcut ramp (off-road immune!)
+  const onShortcut = Boolean(
+    seg.shortcutRamp &&
+      kart.x >= seg.shortcutRamp.xMin &&
+      kart.x <= seg.shortcutRamp.xMax,
+  );
+  if (onShortcut) {
+    discoverShortcut(kart, seg.shortcutRamp, state, audio);
+  }
+
   // Determine effective top speed
-  kart.offroad = Math.abs(kart.x) > PHYSICS.roadEdge;
+  kart.offroad = Math.abs(kart.x) > PHYSICS.roadEdge && !onShortcut;
   let topSpeed = PHYSICS.maxSpeed * kart.profile.baseSpeedMul;
   if (kart.isPlayer) topSpeed = PHYSICS.maxSpeed;
   if (input.speedMul) topSpeed *= input.speedMul;

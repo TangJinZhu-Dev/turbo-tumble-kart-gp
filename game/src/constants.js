@@ -5,11 +5,11 @@ export const CANVAS_H = 720;
 
 export const TOTAL_LAPS = 3;
 export const SEG_LEN = 200;
-export const ROAD_WIDTH = 2250;
+export const ROAD_WIDTH = 2750;
 export const RUMBLE_LENGTH = 3;
-export const DRAW_DISTANCE = 190;
-export const FIELD_OF_VIEW = 100;
-export const CAMERA_HEIGHT = 1050;
+export const DRAW_DISTANCE = 195;
+export const FIELD_OF_VIEW = 102;
+export const CAMERA_HEIGHT = 1080;
 export const CAMERA_DEPTH = 1 / Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180);
 
 export const PHYSICS = {
@@ -31,7 +31,8 @@ export const PHYSICS = {
   offroadLimit: 2.35,
   kartRadiusX: 0.25,
   kartRadiusZ: 280,
-  spinDuration: 1.25,
+  spinDuration: 0.72,
+  spinGraceDuration: 0.65,
   lightningDuration: 3.6,
   shieldDuration: 11.0,
   starDuration: 5.5,
@@ -39,9 +40,9 @@ export const PHYSICS = {
 };
 
 export const DRIFT_TIERS = [
-  { threshold: 0.65, boostTime: 0.85, boostPower: 1.24, color: '#38bdf8', glow: '#7dd3fc', label: 'MINI TURBO' },
-  { threshold: 1.50, boostTime: 1.45, boostPower: 1.34, color: '#fb923c', glow: '#fde047', label: 'SUPER TURBO' },
-  { threshold: 2.45, boostTime: 2.05, boostPower: 1.44, color: '#f472b6', glow: '#e879f9', label: 'ULTRA TURBO' },
+  { threshold: 0.58, boostTime: 0.92, boostPower: 1.28, color: '#38bdf8', glow: '#bae6fd', label: 'MINI TURBO' },
+  { threshold: 1.38, boostTime: 1.50, boostPower: 1.38, color: '#fb923c', glow: '#fef08a', label: 'SUPER TURBO' },
+  { threshold: 2.25, boostTime: 2.15, boostPower: 1.48, color: '#f472b6', glow: '#f5d0fe', label: 'ULTRA TURBO' },
 ];
 
 export const ITEM_TYPES = {
@@ -296,17 +297,20 @@ export const TRACKS = [
       cloudColor: 'rgba(255, 236, 210, 0.78)',
       farMountain: '#523a68',
       nearMountain: '#844263',
-      waterColor: '#255c82',
+      waterColor: '#1d709c',
       waterShimmer: '#ffcf86',
-      roadLight: '#545b6b',
-      roadDark: '#495060',
-      grassLight: '#e9c46a',
-      grassDark: '#ddb156',
-      curbLight: '#ef4444',
-      curbDark: '#f8fafc',
+      roadLight: '#5a6375',
+      roadDark: '#4d5566',
+      vergeLight: '#f3d27a',
+      vergeDark: '#e4be63',
+      grassLight: '#49b65c',
+      grassDark: '#3ba34f',
+      curbLight: '#ef233c',
+      curbDark: '#ffffff',
       lane: '#fff8e7',
-      gantryPrimary: '#ef4444',
-      gantryAccent: '#fbbf24',
+      gridLine: null,
+      gantryPrimary: '#ef233c',
+      gantryAccent: '#facc15',
       offroadDust: '#f4d35e',
     },
   },
@@ -331,16 +335,19 @@ export const TRACKS = [
       nearMountain: '#241b54',
       waterColor: '#0f172a',
       waterShimmer: '#22d3ee',
-      roadLight: '#282d42',
-      roadDark: '#212638',
-      grassLight: '#171333',
-      grassDark: '#120e28',
-      curbLight: '#06b6d4',
-      curbDark: '#ec4899',
+      roadLight: '#333b59',
+      roadDark: '#29304a',
+      vergeLight: '#342663',
+      vergeDark: '#291e52',
+      grassLight: '#211947',
+      grassDark: '#191338',
+      curbLight: '#00f5ff',
+      curbDark: '#ff2ea6',
       lane: '#38bdf8',
-      gantryPrimary: '#ec4899',
-      gantryAccent: '#22d3ee',
-      offroadDust: '#a855f7',
+      gridLine: 'rgba(56, 189, 248, 0.22)',
+      gantryPrimary: '#ff2ea6',
+      gantryAccent: '#00f5ff',
+      offroadDust: '#c084fc',
     },
   },
   {
@@ -364,13 +371,16 @@ export const TRACKS = [
       nearMountain: '#426b91',
       waterColor: '#1d4d73',
       waterShimmer: '#a7f3d0',
-      roadLight: '#4e5b6e',
-      roadDark: '#435063',
-      grassLight: '#dbeafe',
-      grassDark: '#bfdbfe',
+      roadLight: '#55647a',
+      roadDark: '#48566b',
+      vergeLight: '#bae6fd',
+      vergeDark: '#93c5fd',
+      grassLight: '#e8f3ff',
+      grassDark: '#d4e6fb',
       curbLight: '#e11d48',
-      curbDark: '#f8fafc',
+      curbDark: '#ffffff',
       lane: '#e0f2fe',
+      gridLine: null,
       gantryPrimary: '#0284c7',
       gantryAccent: '#34d399',
       offroadDust: '#e0f2fe',

@@ -36,14 +36,33 @@ export function computeAiInput(kart, player, track, state, dt, rng) {
   }
 
   let targetX = kart.aiTargetX;
+  let aimingShortcut = false;
+
+  // Occasionally dive into discoverable inside-apex shortcuts for racing depth!
+  for (let step = 1; step <= 16; step++) {
+    const seg = track.segments[(segIndex + step) % track.segCount];
+    if (seg.shortcutRamp) {
+      const wantsShortcut =
+        kart.profile.personality === 'apex' ||
+        kart.profile.personality === 'overtaker' ||
+        (kart.profile.personality === 'booster' && kart.lap >= 2);
+      if (wantsShortcut && Math.abs(kart.x - seg.shortcutRamp.xCenter) < 1.15) {
+        targetX = seg.shortcutRamp.xCenter;
+        aimingShortcut = true;
+        break;
+      }
+    }
+  }
 
   // Seek boost pads ahead
-  for (let step = 2; step <= 14; step++) {
-    const seg = track.segments[(segIndex + step) % track.segCount];
-    if (seg.boostPad) {
-      if (kart.profile.personality === 'booster' || Math.abs(kart.x - seg.boostPad.xCenter) < 0.65) {
-        targetX = seg.boostPad.xCenter;
-        break;
+  if (!aimingShortcut) {
+    for (let step = 2; step <= 14; step++) {
+      const seg = track.segments[(segIndex + step) % track.segCount];
+      if (seg.boostPad) {
+        if (kart.profile.personality === 'booster' || Math.abs(kart.x - seg.boostPad.xCenter) < 0.65) {
+          targetX = seg.boostPad.xCenter;
+          break;
+        }
       }
     }
   }
@@ -96,7 +115,7 @@ export function computeAiInput(kart, player, track, state, dt, rng) {
     }
   }
 
-  targetX = clamp(targetX, -0.84, 0.84);
+  targetX = aimingShortcut ? clamp(targetX, -1.16, 1.16) : clamp(targetX, -0.84, 0.84);
 
   // Proportional steering + curve feedforward
   const xError = targetX - kart.x;
@@ -193,9 +212,20 @@ export function computeAutopilotInput(kart, track, state, dt) {
   const avgCurve = lookNear.curve * 0.45 + lookMid.curve * 0.35 + lookFar.curve * 0.2;
 
   let targetX = 0;
+  let aimingShortcut = false;
+
+  // Take discoverable apex shortcut ramps when approaching
+  for (let step = 0; step <= 24; step++) {
+    const seg = track.segments[(segIndex + step) % track.segCount];
+    if (seg.shortcutRamp) {
+      targetX = seg.shortcutRamp.xCenter;
+      aimingShortcut = true;
+      break;
+    }
+  }
 
   // Seek active item box when empty
-  if (!kart.item && kart.itemRouletteTimer <= 0) {
+  if (!aimingShortcut && !kart.item && kart.itemRouletteTimer <= 0) {
     let bestBox = null;
     let bestDist = 18 * SEG_LEN;
     for (const box of track.itemBoxes) {
@@ -207,7 +237,7 @@ export function computeAutopilotInput(kart, track, state, dt) {
       }
     }
     if (bestBox) targetX = bestBox.x;
-  } else {
+  } else if (!aimingShortcut) {
     // Seek boost pads
     for (let step = 2; step <= 14; step++) {
       const seg = track.segments[(segIndex + step) % track.segCount];
@@ -236,13 +266,15 @@ export function computeAutopilotInput(kart, track, state, dt) {
     }
   }
 
-  targetX = clamp(targetX, -0.76, 0.76);
+  targetX = aimingShortcut ? clamp(targetX, -1.12, 1.12) : clamp(targetX, -0.76, 0.76);
   const xError = targetX - kart.x;
   let steer = clamp(xError * 2.3 + avgCurve * 0.17, -1, 1);
 
   // Actively drift on curves until at least Tier 1/2 charges, then release for mini-turbo
   let drift = false;
-  if (!kart.drifting) {
+  if (aimingShortcut) {
+    drift = false; // clean direct line into shortcut ramp
+  } else if (!kart.drifting) {
     if (Math.abs(avgCurve) >= 2.0 && kart.speed > PHYSICS.maxSpeed * 0.58 && Math.abs(kart.x) < 0.65) {
       drift = true;
       steer = avgCurve > 0 ? 0.85 : -0.85;
